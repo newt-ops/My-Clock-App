@@ -383,7 +383,7 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                         ),
                         const SizedBox(width: 10),
                         Text(
-                          'My Clock v1.0.2',
+                          'My Clock v1.0.3',
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
