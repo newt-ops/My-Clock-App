@@ -11,6 +11,8 @@ import 'glass_card.dart';
 
 enum AppleToastType { info, success, warning, danger }
 
+enum AppleToastPosition { top, bottom }
+
 class AppleToast {
   AppleToast._();
 
@@ -26,6 +28,7 @@ class AppleToast {
     required String message,
     String? subtitle,
     AppleToastType type = AppleToastType.info,
+    AppleToastPosition position = AppleToastPosition.bottom,
     Duration duration = const Duration(seconds: 3),
     String? actionLabel,
     VoidCallback? onAction,
@@ -54,6 +57,7 @@ class AppleToast {
         message: message,
         subtitle: subtitle,
         type: type,
+        position: position,
         duration: duration,
         actionLabel: actionLabel,
         onAction: onAction,
@@ -75,6 +79,7 @@ class _AppleToastOverlay extends StatefulWidget {
   final String message;
   final String? subtitle;
   final AppleToastType type;
+  final AppleToastPosition position;
   final Duration duration;
   final String? actionLabel;
   final VoidCallback? onAction;
@@ -84,6 +89,7 @@ class _AppleToastOverlay extends StatefulWidget {
     required this.message,
     this.subtitle,
     required this.type,
+    required this.position,
     required this.duration,
     this.actionLabel,
     this.onAction,
@@ -107,12 +113,15 @@ class _AppleToastOverlayState extends State<_AppleToastOverlay>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 340),
+      duration: const Duration(milliseconds: 360),
       reverseDuration: const Duration(milliseconds: 220),
     );
     _opacity = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
+    final beginOffset = widget.position == AppleToastPosition.top
+        ? const Offset(0, -0.35)
+        : const Offset(0, 0.35);
     _slide = Tween<Offset>(
-      begin: const Offset(0, -0.35),
+      begin: beginOffset,
       end: Offset.zero,
     ).animate(
       CurvedAnimation(
@@ -179,11 +188,12 @@ class _AppleToastOverlayState extends State<_AppleToastOverlay>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final useBlur = GlassConfigScope.blurEnabled(context);
     final (icon, accent, iconBg) = _styleForType(isDark);
-    final topPad = MediaQuery.paddingOf(context).top;
+    final padding = MediaQuery.paddingOf(context);
+    final isTop = widget.position == AppleToastPosition.top;
 
     final surfaceColor = isDark
-        ? const Color(0xFF1C1C1E).withValues(alpha: useBlur ? 0.84 : 0.96)
-        : Colors.white.withValues(alpha: useBlur ? 0.90 : 0.98);
+        ? const Color(0xFF1C1C1E).withValues(alpha: useBlur ? 0.86 : 0.96)
+        : Colors.white.withValues(alpha: useBlur ? 0.92 : 0.98);
     final borderColor = isDark
         ? Colors.white.withValues(alpha: 0.16)
         : Colors.black.withValues(alpha: 0.08);
@@ -288,7 +298,8 @@ class _AppleToastOverlayState extends State<_AppleToastOverlay>
     }
 
     return Positioned(
-      top: topPad + 10,
+      top: isTop ? padding.top + 10 : null,
+      bottom: isTop ? null : padding.bottom + 94,
       left: 16,
       right: 16,
       child: Material(
@@ -302,7 +313,8 @@ class _AppleToastOverlayState extends State<_AppleToastOverlay>
                 position: _slide,
                 child: Dismissible(
                   key: const ValueKey('apple_toast_dismissible'),
-                  direction: DismissDirection.up,
+                  direction:
+                      isTop ? DismissDirection.up : DismissDirection.down,
                   onDismissed: (_) {
                     _autoTimer?.cancel();
                     widget.onDismissed();

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -26,7 +28,7 @@ class AlarmEditorSheet extends StatefulWidget {
 }
 
 class _AlarmEditorSheetState extends State<AlarmEditorSheet> {
-  static const List<String> _phrasePresets = [
+  static const List<String> _samplePhrases = [
     'I am awake and ready',
     'Rise and stay focused',
     'No snooze today',
@@ -40,7 +42,7 @@ class _AlarmEditorSheetState extends State<AlarmEditorSheet> {
   late String _toneId;
   late bool _vibrate;
   late bool _fadeIn;
-  String? _previewingToneId;
+  int _sampleIdx = 0;
   bool _saving = false;
 
   bool get _phraseValid => _phraseController.text.trim().length >= 8;
@@ -57,7 +59,7 @@ class _AlarmEditorSheetState extends State<AlarmEditorSheet> {
       existing?.hour ?? now.hour,
       existing?.minute ?? ((now.minute + 5) % 60),
     );
-    _labelController = TextEditingController(text: existing?.label ?? 'Morning');
+    _labelController = TextEditingController(text: existing?.label ?? '');
     _phraseController = TextEditingController(
       text: existing?.phrase ?? widget.defaultPhrase,
     );
@@ -75,21 +77,30 @@ class _AlarmEditorSheetState extends State<AlarmEditorSheet> {
     super.dispose();
   }
 
-  Future<void> _togglePreview(String toneId) async {
+  void _cycleSamplePhrase() {
     HapticFeedback.selectionClick();
-    if (_previewingToneId == toneId) {
-      await NativeAlarmBridge.instance.stopPreviewTone();
-      if (mounted) setState(() => _previewingToneId = null);
-    } else {
-      await NativeAlarmBridge.instance.previewTone(toneId);
-      if (mounted) setState(() => _previewingToneId = toneId);
-    }
+    _sampleIdx = (_sampleIdx + 1) % _samplePhrases.length;
+    setState(() {
+      _phraseController.text = _samplePhrases[_sampleIdx];
+    });
+  }
+
+  Future<void> _openTonePicker() async {
+    HapticFeedback.selectionClick();
+    await showCupertinoModalPopup<void>(
+      context: context,
+      builder: (_) => _TonePickerSheet(
+        selectedToneId: _toneId,
+        onSelected: (id) => setState(() => _toneId = id),
+      ),
+    );
+    await NativeAlarmBridge.instance.stopPreviewTone();
   }
 
   Future<void> _save() async {
     if (!_phraseValid || _saving) return;
     setState(() => _saving = true);
-    await NativeAlarmBridge.instance.stopPreviewTone();
+    unawaited(NativeAlarmBridge.instance.stopPreviewTone());
 
     final sortedDays = _repeatDays.toList()..sort();
     final alarm = AlarmModel(
@@ -114,17 +125,16 @@ class _AlarmEditorSheetState extends State<AlarmEditorSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = AppColors.isDark(context);
-    final phraseLen = _phraseController.text.trim().length;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final dividerColor = AppColors.separator(context).withValues(alpha: 0.35);
 
     return SizedBox(
-      height: MediaQuery.of(context).size.height * 0.9,
+      height: MediaQuery.of(context).size.height * 0.84,
       child: AppleFrostedSheetContainer(
         child: SafeArea(
           top: false,
           child: Column(
             children: [
-              // Drag handle
               Container(
                 width: 40,
                 height: 5,
@@ -134,7 +144,6 @@ class _AlarmEditorSheetState extends State<AlarmEditorSheet> {
                   borderRadius: BorderRadius.circular(99),
                 ),
               ),
-              // Top bar
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                 child: Row(
@@ -164,7 +173,7 @@ class _AlarmEditorSheetState extends State<AlarmEditorSheet> {
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                       onPressed: _phraseValid && !_saving ? _save : null,
                       child: Text(
-                        _saving ? 'Saving' : 'Save',
+                        'Save',
                         style: TextStyle(
                           color: _phraseValid
                               ? AppColors.activeOrange
@@ -179,170 +188,72 @@ class _AlarmEditorSheetState extends State<AlarmEditorSheet> {
               ),
               Expanded(
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 28),
                   children: [
-                    // Time picker wheel
+                    // Bold & comfortable 12-hour AM/PM time picker canvas
                     AppleCard(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      borderRadius: 28,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 10,
+                      ),
                       child: SizedBox(
-                        height: 176,
-                        child: CupertinoDatePicker(
-                          mode: CupertinoDatePickerMode.time,
-                          use24hFormat: true,
-                          initialDateTime: _selectedTime,
-                          onDateTimeChanged: (dt) {
-                            _selectedTime = dt;
-                          },
+                        height: 224,
+                        child: CupertinoTheme(
+                          data: CupertinoTheme.of(context).copyWith(
+                            textTheme: CupertinoTheme.of(context)
+                                .textTheme
+                                .copyWith(
+                                  dateTimePickerTextStyle: TextStyle(
+                                    fontSize: 28,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: -0.5,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                    color: AppColors.textPrimary(context),
+                                  ),
+                                ),
+                          ),
+                          child: CupertinoDatePicker(
+                            mode: CupertinoDatePickerMode.time,
+                            use24hFormat: false,
+                            itemExtent: 44,
+                            selectionOverlayBuilder: (
+                              context, {
+                              required columnCount,
+                              required selectedIndex,
+                            }) {
+                              return CupertinoPickerDefaultSelectionOverlay(
+                                background: isDark
+                                    ? Colors.white.withValues(alpha: 0.10)
+                                    : Colors.black.withValues(alpha: 0.06),
+                              );
+                            },
+                            initialDateTime: _selectedTime,
+                            onDateTimeChanged: (dt) {
+                              HapticFeedback.selectionClick();
+                              _selectedTime = dt;
+                            },
+                          ),
                         ),
                       ),
                     ),
-                    const AppleSectionHeader(title: 'Wake-Up Phrase (Required)'),
+                    const SizedBox(height: 14),
+                    // Unified iOS grouped settings card
                     AppleCard(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          CupertinoTextField(
-                            controller: _phraseController,
-                            placeholder: 'e.g. I am awake and ready',
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 12,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? const Color(0xFF2C2C2E)
-                                  : const Color(0xFFF2F2F7),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            style: TextStyle(
-                              color: AppColors.textPrimary(context),
-                              fontSize: 16,
-                            ),
-                            onChanged: (_) => setState(() {}),
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  _phraseValid
-                                      ? 'Shown as a fading hint when ringing.'
-                                      : 'Enter at least 8 characters to prevent half-asleep taps.',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: _phraseValid
-                                        ? AppColors.textSecondary(context)
-                                        : AppColors.appleRed,
-                                  ),
-                                ),
-                              ),
-                              Text(
-                                '$phraseLen/8 min',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: _phraseValid
-                                      ? AppColors.appleGreen
-                                      : AppColors.appleRed,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: _phrasePresets.map((preset) {
-                              final selected =
-                                  _phraseController.text.trim() == preset;
-                              return GestureDetector(
-                                onTap: () {
-                                  HapticFeedback.selectionClick();
-                                  setState(() => _phraseController.text = preset);
-                                },
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: selected
-                                        ? AppColors.activeOrange
-                                            .withValues(alpha: 0.2)
-                                        : (isDark
-                                            ? const Color(0xFF2C2C2E)
-                                            : const Color(0xFFF2F2F7)),
-                                    borderRadius: BorderRadius.circular(99),
-                                    border: selected
-                                        ? Border.all(
-                                            color: AppColors.activeOrange,
-                                            width: 1,
-                                          )
-                                        : null,
-                                  ),
-                                  child: Text(
-                                    preset,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w500,
-                                      color: selected
-                                          ? AppColors.activeOrange
-                                          : AppColors.textSecondary(context),
-                                    ),
-                                  ),
-                                ),
-                              );
-                            }).toList(),
-                          ),
-                        ],
+                      borderRadius: 24,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
                       ),
-                    ),
-                    const AppleSectionHeader(title: 'Repeat & Label'),
-                    AppleCard(
-                      padding: const EdgeInsets.all(14),
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            children: [
-                              Text(
-                                'Label',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w500,
-                                  color: AppColors.textPrimary(context),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: CupertinoTextField(
-                                  controller: _labelController,
-                                  textAlign: TextAlign.end,
-                                  placeholder: 'Alarm label',
-                                  decoration: const BoxDecoration(
-                                    color: Colors.transparent,
-                                  ),
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    color: AppColors.textSecondary(context),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            child: Divider(
-                              height: 1,
-                              color: AppColors.separator(context)
-                                  .withValues(alpha: 0.4),
-                            ),
-                          ),
+                          // Weekday circles
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: List.generate(7, (idx) {
-                              final day = idx + 1; // 1=Mon..7=Sun
+                              final day = idx + 1;
                               const letters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
                               final selected = _repeatDays.contains(day);
                               return GestureDetector(
@@ -358,8 +269,8 @@ class _AlarmEditorSheetState extends State<AlarmEditorSheet> {
                                 },
                                 child: AnimatedContainer(
                                   duration: const Duration(milliseconds: 160),
-                                  width: 38,
-                                  height: 38,
+                                  width: 36,
+                                  height: 36,
                                   alignment: Alignment.center,
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
@@ -372,7 +283,7 @@ class _AlarmEditorSheetState extends State<AlarmEditorSheet> {
                                   child: Text(
                                     letters[idx],
                                     style: TextStyle(
-                                      fontSize: 14,
+                                      fontSize: 13.5,
                                       fontWeight: FontWeight.w700,
                                       color: selected
                                           ? Colors.black
@@ -383,205 +294,176 @@ class _AlarmEditorSheetState extends State<AlarmEditorSheet> {
                               );
                             }),
                           ),
-                          const SizedBox(height: 10),
+                          Divider(height: 22, color: dividerColor),
+                          // Label row
                           Row(
                             children: [
-                              _QuickRepeatChip(
-                                label: 'Weekdays',
-                                active: _repeatDays.length == 5 &&
-                                    !_repeatDays.contains(6) &&
-                                    !_repeatDays.contains(7),
-                                onTap: () => setState(
-                                  () => _repeatDays = {1, 2, 3, 4, 5},
+                              Text(
+                                'Label',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w500,
+                                  color: AppColors.textPrimary(context),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: CupertinoTextField(
+                                  controller: _labelController,
+                                  textAlign: TextAlign.end,
+                                  placeholder: 'Alarm',
+                                  decoration: const BoxDecoration(
+                                    color: Colors.transparent,
+                                  ),
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    color: AppColors.textSecondary(context),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Divider(height: 20, color: dividerColor),
+                          // Wake-up phrase field (with cycle-phrase icon button)
+                          Row(
+                            children: [
+                              Expanded(
+                                child: CupertinoTextField(
+                                  controller: _phraseController,
+                                  placeholder: 'Wake-up phrase (8+ chars)',
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 11,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isDark
+                                        ? const Color(0xFF2C2C2E)
+                                        : const Color(0xFFF2F2F7),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: _phraseValid
+                                        ? null
+                                        : Border.all(
+                                            color: AppColors.appleRed,
+                                            width: 1.2,
+                                          ),
+                                  ),
+                                  style: TextStyle(
+                                    fontSize: 15.5,
+                                    color: AppColors.textPrimary(context),
+                                  ),
+                                  onChanged: (_) => setState(() {}),
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              _QuickRepeatChip(
-                                label: 'Every Day',
-                                active: _repeatDays.length == 7,
-                                onTap: () => setState(
-                                  () => _repeatDays = {1, 2, 3, 4, 5, 6, 7},
+                              Semantics(
+                                label: 'Next sample phrase',
+                                button: true,
+                                child: CupertinoButton(
+                                  padding: const EdgeInsets.all(9),
+                                  minimumSize: const Size(38, 38),
+                                  color: isDark
+                                      ? const Color(0xFF2C2C2E)
+                                      : const Color(0xFFF2F2F7),
+                                  borderRadius: BorderRadius.circular(12),
+                                  onPressed: _cycleSamplePhrase,
+                                  child: Icon(
+                                    CupertinoIcons.sparkles,
+                                    size: 18,
+                                    color: AppColors.activeOrange,
+                                  ),
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                              _QuickRepeatChip(
-                                label: 'Once',
-                                active: _repeatDays.isEmpty,
-                                onTap: () => setState(() => _repeatDays.clear()),
+                            ],
+                          ),
+                          Divider(height: 22, color: dividerColor),
+                          // Sound selector row
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: _openTonePicker,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: Row(
+                                children: [
+                                  Text(
+                                    'Sound',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w500,
+                                      color: AppColors.textPrimary(context),
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  Text(
+                                    AlarmToneOption.labelFor(_toneId),
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      color: AppColors.textSecondary(context),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Icon(
+                                    CupertinoIcons.chevron_right,
+                                    size: 16,
+                                    color: AppColors.textSecondary(context),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          Divider(height: 20, color: dividerColor),
+                          // Fade-in switch
+                          Row(
+                            children: [
+                              Text(
+                                'Fade-In',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w500,
+                                  color: AppColors.textPrimary(context),
+                                ),
+                              ),
+                              const Spacer(),
+                              CupertinoSwitch(
+                                value: _fadeIn,
+                                activeTrackColor: AppColors.activeOrange,
+                                onChanged: (v) => setState(() => _fadeIn = v),
+                              ),
+                            ],
+                          ),
+                          Divider(height: 18, color: dividerColor),
+                          // Vibrate switch
+                          Row(
+                            children: [
+                              Text(
+                                'Vibrate',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w500,
+                                  color: AppColors.textPrimary(context),
+                                ),
+                              ),
+                              const Spacer(),
+                              CupertinoSwitch(
+                                value: _vibrate,
+                                activeTrackColor: AppColors.activeOrange,
+                                onChanged: (v) => setState(() => _vibrate = v),
                               ),
                             ],
                           ),
                         ],
                       ),
                     ),
-                    const AppleSectionHeader(title: 'Sound & Behavior'),
-                    AppleCard(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
-                      ),
-                      child: Column(
-                        children: [
-                          ...AlarmToneOption.all.map((tone) {
-                            final selected = _toneId == tone.id;
-                            final previewing = _previewingToneId == tone.id;
-                            return Column(
-                              children: [
-                                GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: () {
-                                    HapticFeedback.selectionClick();
-                                    setState(() => _toneId = tone.id);
-                                  },
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 10,
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          selected
-                                              ? CupertinoIcons
-                                                  .checkmark_circle_fill
-                                              : CupertinoIcons.circle,
-                                          size: 20,
-                                          color: selected
-                                              ? AppColors.activeOrange
-                                              : AppColors.textSecondary(context),
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                tone.label,
-                                                style: TextStyle(
-                                                  fontSize: 15,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: AppColors.textPrimary(
-                                                    context,
-                                                  ),
-                                                ),
-                                              ),
-                                              Text(
-                                                tone.subtitle,
-                                                style: TextStyle(
-                                                  fontSize: 12,
-                                                  color:
-                                                      AppColors.textSecondary(
-                                                    context,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        CupertinoButton(
-                                          padding: EdgeInsets.zero,
-                                          minimumSize: const Size(34, 34),
-                                          onPressed: () =>
-                                              _togglePreview(tone.id),
-                                          child: Icon(
-                                            previewing
-                                                ? CupertinoIcons.stop_circle_fill
-                                                : CupertinoIcons
-                                                    .play_circle_fill,
-                                            size: 26,
-                                            color: previewing
-                                                ? AppColors.appleRed
-                                                : AppColors.primary(context),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                Divider(
-                                  height: 1,
-                                  color: AppColors.separator(context)
-                                      .withValues(alpha: 0.35),
-                                ),
-                              ],
-                            );
-                          }),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Gradual Fade-In',
-                                        style: TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w500,
-                                          color: AppColors.textPrimary(context),
-                                        ),
-                                      ),
-                                      Text(
-                                        'Slowly ramps volume over 25 seconds',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color:
-                                              AppColors.textSecondary(context),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                CupertinoSwitch(
-                                  value: _fadeIn,
-                                  activeTrackColor: AppColors.appleGreen,
-                                  onChanged: (v) => setState(() => _fadeIn = v),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Divider(
-                            height: 1,
-                            color: AppColors.separator(context)
-                                .withValues(alpha: 0.35),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Row(
-                              children: [
-                                Text(
-                                  'Vibrate',
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w500,
-                                    color: AppColors.textPrimary(context),
-                                  ),
-                                ),
-                                const Spacer(),
-                                CupertinoSwitch(
-                                  value: _vibrate,
-                                  activeTrackColor: AppColors.appleGreen,
-                                  onChanged: (v) =>
-                                      setState(() => _vibrate = v),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                     if (widget.onDelete != null) ...[
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 16),
                       AppleCard(
+                        borderRadius: 20,
                         padding: EdgeInsets.zero,
                         onTap: () async {
                           final confirmed = await AppleDialog.confirmDelete(
                             context,
                             title: 'Delete Alarm?',
                             message:
-                                'This alarm and its wake-up phrase will be removed.',
+                                'This alarm will be permanently removed.',
                           );
                           if (!confirmed) return;
                           await widget.onDelete!();
@@ -613,41 +495,173 @@ class _AlarmEditorSheetState extends State<AlarmEditorSheet> {
   }
 }
 
-class _QuickRepeatChip extends StatelessWidget {
-  final String label;
-  final bool active;
-  final VoidCallback onTap;
+class _TonePickerSheet extends StatefulWidget {
+  final String selectedToneId;
+  final ValueChanged<String> onSelected;
 
-  const _QuickRepeatChip({
-    required this.label,
-    required this.active,
-    required this.onTap,
+  const _TonePickerSheet({
+    required this.selectedToneId,
+    required this.onSelected,
   });
 
   @override
+  State<_TonePickerSheet> createState() => _TonePickerSheetState();
+}
+
+class _TonePickerSheetState extends State<_TonePickerSheet> {
+  late String _currentId;
+  String? _previewingId;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentId = widget.selectedToneId;
+  }
+
+  @override
+  void dispose() {
+    NativeAlarmBridge.instance.stopPreviewTone();
+    super.dispose();
+  }
+
+  Future<void> _togglePreview(String id) async {
+    HapticFeedback.selectionClick();
+    if (_previewingId == id) {
+      await NativeAlarmBridge.instance.stopPreviewTone();
+      if (mounted) setState(() => _previewingId = null);
+    } else {
+      await NativeAlarmBridge.instance.previewTone(id);
+      if (mounted) setState(() => _previewingId = id);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final isDark = AppColors.isDark(context);
-    return GestureDetector(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        onTap();
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-        decoration: BoxDecoration(
-          color: active
-              ? AppColors.activeOrange.withValues(alpha: 0.2)
-              : (isDark ? const Color(0xFF2C2C2E) : const Color(0xFFF2F2F7)),
-          borderRadius: BorderRadius.circular(99),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: active
-                ? AppColors.activeOrange
-                : AppColors.textSecondary(context),
+    final dividerColor = AppColors.separator(context).withValues(alpha: 0.35);
+
+    return SizedBox(
+      height: 410,
+      child: AppleFrostedSheetContainer(
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
+            child: Column(
+              children: [
+                Container(
+                  width: 40,
+                  height: 5,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  decoration: BoxDecoration(
+                    color: AppColors.textSecondary(context).withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                ),
+                Row(
+                  children: [
+                    const SizedBox(width: 52),
+                    const Spacer(),
+                    Text(
+                      'Sound',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary(context),
+                      ),
+                    ),
+                    const Spacer(),
+                    CupertinoButton(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: Text(
+                        'Done',
+                        style: TextStyle(
+                          color: AppColors.activeOrange,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                AppleCard(
+                  borderRadius: 22,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 4,
+                  ),
+                  child: Column(
+                    children: List.generate(AlarmToneOption.all.length, (i) {
+                      final tone = AlarmToneOption.all[i];
+                      final selected = _currentId == tone.id;
+                      final previewing = _previewingId == tone.id;
+                      return Column(
+                        children: [
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setState(() => _currentId = tone.id);
+                              widget.onSelected(tone.id);
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    selected
+                                        ? CupertinoIcons.checkmark
+                                        : null,
+                                    size: 18,
+                                    color: AppColors.activeOrange,
+                                  ),
+                                  if (!selected) const SizedBox(width: 18),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      tone.label,
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: selected
+                                            ? FontWeight.w600
+                                            : FontWeight.w400,
+                                        color: AppColors.textPrimary(context),
+                                      ),
+                                    ),
+                                  ),
+                                  Semantics(
+                                    label: previewing
+                                        ? 'Stop ${tone.label}'
+                                        : 'Preview ${tone.label}',
+                                    button: true,
+                                    child: CupertinoButton(
+                                      padding: EdgeInsets.zero,
+                                      minimumSize: const Size(34, 34),
+                                      onPressed: () => _togglePreview(tone.id),
+                                      child: Icon(
+                                        previewing
+                                            ? CupertinoIcons.stop_circle_fill
+                                            : CupertinoIcons.play_circle_fill,
+                                        size: 24,
+                                        color: previewing
+                                            ? AppColors.appleRed
+                                            : AppColors.primary(context),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          if (i < AlarmToneOption.all.length - 1)
+                            Divider(height: 1, color: dividerColor),
+                        ],
+                      );
+                    }),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

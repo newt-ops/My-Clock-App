@@ -103,29 +103,33 @@ class _AppleGlassHeaderDelegate extends SliverPersistentHeaderDelegate {
             right: 16,
             top: 4,
             height: 48,
-            child: Row(
+            child: Stack(
+              alignment: Alignment.center,
               children: [
-                if (leading != null) leading! else const SizedBox(width: 40),
-                Expanded(
-                  child: Center(
-                    child: AnimatedOpacity(
-                      duration: const Duration(milliseconds: 160),
-                      opacity: collapsed ? 1.0 : 0.0,
-                      child: Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: -0.3,
-                          color: AppColors.textPrimary(context),
-                        ),
+                Row(
+                  children: [
+                    ?leading,
+                    const Spacer(),
+                    ?trailing,
+                  ],
+                ),
+                IgnorePointer(
+                  child: AnimatedOpacity(
+                    duration: const Duration(milliseconds: 160),
+                    opacity: collapsed ? 1.0 : 0.0,
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.3,
+                        color: AppColors.textPrimary(context),
                       ),
                     ),
                   ),
                 ),
-                if (trailing != null) trailing! else const SizedBox(width: 40),
               ],
             ),
           ),

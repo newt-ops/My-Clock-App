@@ -82,7 +82,7 @@ class _TimerScreenState extends ConsumerState<TimerScreen> {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
             return SizedBox(
-              height: 410,
+              height: 440,
               child: AppleFrostedSheetContainer(
                 child: SafeArea(
                   top: false,
@@ -110,12 +110,31 @@ class _TimerScreenState extends ConsumerState<TimerScreen> {
                         ),
                         const SizedBox(height: 8),
                         SizedBox(
-                          height: 164,
-                          child: CupertinoTimerPicker(
-                            mode: CupertinoTimerPickerMode.hms,
-                            initialTimerDuration: chosen,
-                            onTimerDurationChanged: (d) =>
-                                setSheetState(() => chosen = d),
+                          height: 190,
+                          child: CupertinoTheme(
+                            data: CupertinoTheme.of(ctx).copyWith(
+                              textTheme: CupertinoTheme.of(ctx)
+                                  .textTheme
+                                  .copyWith(
+                                    dateTimePickerTextStyle: TextStyle(
+                                      fontSize: 25,
+                                      fontWeight: FontWeight.w600,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                      color: AppColors.textPrimary(ctx),
+                                    ),
+                                  ),
+                            ),
+                            child: CupertinoTimerPicker(
+                              mode: CupertinoTimerPickerMode.hms,
+                              itemExtent: 42,
+                              initialTimerDuration: chosen,
+                              onTimerDurationChanged: (d) {
+                                HapticFeedback.selectionClick();
+                                setSheetState(() => chosen = d);
+                              },
+                            ),
                           ),
                         ),
                         SizedBox(
@@ -216,9 +235,16 @@ class _TimerScreenState extends ConsumerState<TimerScreen> {
     return AppleAmbientBackground(
       accent: accent,
       child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 340),
-        switchInCurve: Curves.easeOutCubic,
+        duration: const Duration(milliseconds: 380),
+        switchInCurve: Curves.easeOutBack,
         switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.96, end: 1.0).animate(animation),
+            child: child,
+          ),
+        ),
         child: activeTimer != null
             ? _ActiveTimerView(
                 key: const ValueKey('active_timer'),
@@ -313,7 +339,7 @@ class _ActiveTimerView extends StatelessWidget {
     final isDone = timer.status == TimerStatus.completed;
     final isPaused = timer.status == TimerStatus.paused;
     final eta = DateTime.fromMillisecondsSinceEpoch(timer.endAtMs);
-    final etaStr = DateFormat('HH:mm').format(eta);
+    final etaStr = DateFormat('h:mm a').format(eta);
     final bottomPad = MediaQuery.of(context).padding.bottom + 98;
 
     return SafeArea(

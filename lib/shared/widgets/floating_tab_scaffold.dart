@@ -44,8 +44,8 @@ class _FloatingTabScaffoldState extends State<FloatingTabScaffold> {
     if (index == _currentIndex) return;
     _pageController.animateToPage(
       index,
-      duration: const Duration(milliseconds: 250),
-      curve: Curves.easeOutCubic,
+      duration: const Duration(milliseconds: 340),
+      curve: Curves.easeOutBack,
     );
     setState(() => _currentIndex = index);
     widget.onTabChanged?.call(index);

@@ -13,11 +13,13 @@ import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 
 class AlarmForegroundService : Service() {
 
-    private var wakeLock: PowerManager.WakeLock? = null
+    private var cpuWakeLock: PowerManager.WakeLock? = null
+    private var screenWakeLock: PowerManager.WakeLock? = null
     private var tonePlayer: TonePlayerHelper? = null
     private var vibrator: Vibrator? = null
 
@@ -50,9 +52,10 @@ class AlarmForegroundService : Service() {
 
     private fun startRinging(payload: AlarmPayload) {
         activeAlarm = payload
-        acquireWakeLock()
+        acquireWakeLocks()
 
-        val notification = buildAlarmNotification(payload)
+        val launchIntent = buildLaunchIntent(payload.id)
+        val notification = buildAlarmNotification(payload, launchIntent)
         startForeground(NOTIFICATION_ID, notification)
 
         tonePlayer?.play(
@@ -65,6 +68,15 @@ class AlarmForegroundService : Service() {
             startVibration()
         } else {
             stopVibration()
+        }
+
+        // Launch MainActivity directly if overlay permission is granted (works over any unlocked app)
+        // or on older Android versions; fullScreenIntent handles lock-screen launch.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || Settings.canDrawOverlays(this)) {
+            try {
+                startActivity(launchIntent)
+            } catch (_: Exception) {
+            }
         }
 
         alarmStateListener?.invoke(payload)
@@ -85,7 +97,7 @@ class AlarmForegroundService : Service() {
 
         activeAlarm = null
         alarmStateListener?.invoke(null)
-        releaseWakeLock()
+        releaseWakeLocks()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -121,35 +133,55 @@ class AlarmForegroundService : Service() {
         vibrator = null
     }
 
-    private fun acquireWakeLock() {
-        if (wakeLock?.isHeld == true) return
+    @Suppress("DEPRECATION")
+    private fun acquireWakeLocks() {
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        wakeLock = pm.newWakeLock(
-            PowerManager.PARTIAL_WAKE_LOCK,
-            "MyClock::AlarmRingWakeLock"
-        ).apply {
-            acquire(15 * 60 * 1000L) // safety timeout 15 min
+        if (cpuWakeLock?.isHeld != true) {
+            cpuWakeLock = pm.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK,
+                "MyClock::AlarmCpuWakeLock"
+            ).apply {
+                acquire(15 * 60 * 1000L)
+            }
+        }
+        // Wake the screen immediately when alarm fires so full-screen intent displays with zero delay
+        if (screenWakeLock?.isHeld != true) {
+            screenWakeLock = pm.newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                "MyClock::AlarmScreenWakeLock"
+            ).apply {
+                acquire(30_000L)
+            }
         }
     }
 
-    private fun releaseWakeLock() {
+    private fun releaseWakeLocks() {
         try {
-            if (wakeLock?.isHeld == true) {
-                wakeLock?.release()
-            }
+            if (cpuWakeLock?.isHeld == true) cpuWakeLock?.release()
         } catch (_: Exception) {
         }
-        wakeLock = null
+        cpuWakeLock = null
+        try {
+            if (screenWakeLock?.isHeld == true) screenWakeLock?.release()
+        } catch (_: Exception) {
+        }
+        screenWakeLock = null
     }
 
-    private fun buildAlarmNotification(payload: AlarmPayload): Notification {
-        val fullScreenIntent = Intent(this, MainActivity::class.java).apply {
+    private fun buildLaunchIntent(alarmId: Int): Intent {
+        return Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                Intent.FLAG_ACTIVITY_CLEAR_TOP
+                Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(EXTRA_FROM_ALARM_RING, true)
-            putExtra(EXTRA_ALARM_ID, payload.id)
+            putExtra(EXTRA_ALARM_ID, alarmId)
         }
+    }
+
+    private fun buildAlarmNotification(
+        payload: AlarmPayload,
+        fullScreenIntent: Intent
+    ): Notification {
         val fullScreenPendingIntent = PendingIntent.getActivity(
             this,
             payload.id,
@@ -157,7 +189,9 @@ class AlarmForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val formattedTime = String.format("%02d:%02d", payload.hour, payload.minute)
+        val h12 = (payload.hour % 12).let { if (it == 0) 12 else it }
+        val period = if (payload.hour < 12) "AM" else "PM"
+        val formattedTime = String.format("%d:%02d %s", h12, payload.minute, period)
         val title = if (payload.label.isNotBlank()) "${payload.label} • $formattedTime" else "Alarm • $formattedTime"
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
@@ -215,7 +249,7 @@ class AlarmForegroundService : Service() {
 
     override fun onDestroy() {
         stopToneAndVibration()
-        releaseWakeLock()
+        releaseWakeLocks()
         super.onDestroy()
     }
 

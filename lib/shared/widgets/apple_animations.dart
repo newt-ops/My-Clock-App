@@ -41,7 +41,7 @@ class _SpringTapScaleState extends State<SpringTapScale> {
       },
       child: AnimatedScale(
         scale: _pressed ? widget.pressedScale : 1.0,
-        duration: Duration(milliseconds: _pressed ? 90 : 220),
+        duration: Duration(milliseconds: _pressed ? 90 : 280),
         curve: _pressed ? Curves.easeOut : Curves.easeOutBack,
         child: widget.child,
       ),
@@ -60,7 +60,7 @@ class StaggeredEntrance extends StatefulWidget {
     required this.child,
     this.index = 0,
     this.stepDelay = const Duration(milliseconds: 45),
-    this.duration = const Duration(milliseconds: 360),
+    this.duration = const Duration(milliseconds: 420),
   });
 
   @override
@@ -79,10 +79,10 @@ class _StaggeredEntranceState extends State<StaggeredEntrance>
     super.initState();
     _controller = AnimationController(vsync: this, duration: widget.duration);
     final curved =
-        CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic);
-    _opacity = curved;
+        CurvedAnimation(parent: _controller, curve: Curves.easeOutBack);
+    _opacity = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
     _slide = Tween<Offset>(
-      begin: const Offset(0, 0.06),
+      begin: const Offset(0, 0.08),
       end: Offset.zero,
     ).animate(curved);
 

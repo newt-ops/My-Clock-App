@@ -54,15 +54,23 @@ class RingingAlarmData {
 class NativePermissionStatus {
   final bool hasNotifications;
   final bool canScheduleExactAlarms;
+  final bool canDrawOverlays;
+  final bool canUseFullScreenIntent;
   final bool ignoringBatteryOptimizations;
 
   const NativePermissionStatus({
     required this.hasNotifications,
     required this.canScheduleExactAlarms,
+    required this.canDrawOverlays,
+    required this.canUseFullScreenIntent,
     required this.ignoringBatteryOptimizations,
   });
 
-  bool get allCriticalGranted => hasNotifications && canScheduleExactAlarms;
+  bool get allCriticalGranted =>
+      hasNotifications &&
+      canScheduleExactAlarms &&
+      canDrawOverlays &&
+      canUseFullScreenIntent;
 }
 
 class NativeAlarmBridge {
@@ -97,6 +105,10 @@ class NativeAlarmBridge {
 
   tz.TZDateTime? computeNextOccurrence(AlarmModel alarm) {
     if (!alarm.isEnabled) return null;
+    if (!_tzInitialized) {
+      tz_data.initializeTimeZones();
+      _tzInitialized = true;
+    }
     final now = tz.TZDateTime.now(tz.local);
     for (var offset = 0; offset <= 7; offset++) {
       final day = now.add(Duration(days: offset));
@@ -115,17 +127,24 @@ class NativeAlarmBridge {
     return null;
   }
 
-  String formatTimeUntil(tz.TZDateTime target) {
+  String formatAlarmCountdown(AlarmModel alarm) {
+    final target = computeNextOccurrence(alarm.copyWith(isEnabled: true));
+    if (target == null) return 'Alarm saved';
     final diff = target.difference(tz.TZDateTime.now(tz.local));
-    if (diff.inMinutes < 1) return 'in less than a minute';
+    final totalMinutes = diff.inMinutes;
+    if (totalMinutes < 1) {
+      return 'Alarm in less than 1 minute';
+    }
     final days = diff.inDays;
     final hours = diff.inHours % 24;
-    final mins = diff.inMinutes % 60;
+    final mins = totalMinutes % 60;
     final parts = <String>[];
-    if (days > 0) parts.add('${days}d');
-    if (hours > 0) parts.add('${hours}h');
-    if (mins > 0 && days == 0) parts.add('${mins}m');
-    return 'in ${parts.join(' ')}';
+    if (days > 0) parts.add('$days ${days == 1 ? 'day' : 'days'}');
+    if (hours > 0) parts.add('$hours ${hours == 1 ? 'hour' : 'hours'}');
+    if (mins > 0 && days == 0) {
+      parts.add('$mins ${mins == 1 ? 'minute' : 'minutes'}');
+    }
+    return 'Alarm in ${parts.join(' ')}';
   }
 
   Stream<Map<String, dynamic>> get eventsStream {
@@ -155,11 +174,19 @@ class NativeAlarmBridge {
   }
 
   Future<void> previewTone(String toneId) async {
-    await _method.invokeMethod('previewTone', {'toneId': toneId});
+    try {
+      await _method.invokeMethod('previewTone', {'toneId': toneId});
+    } on MissingPluginException {
+      // No-op in headless/test environments without Android channel
+    }
   }
 
   Future<void> stopPreviewTone() async {
-    await _method.invokeMethod('stopPreviewTone');
+    try {
+      await _method.invokeMethod('stopPreviewTone');
+    } on MissingPluginException {
+      // No-op in headless/test environments without Android channel
+    }
   }
 
   Future<NativePermissionStatus> getPermissionStatus() async {
@@ -167,14 +194,28 @@ class NativeAlarmBridge {
         await _method.invokeMethod<bool>('hasNotificationPermission') ?? true;
     final exact =
         await _method.invokeMethod<bool>('canScheduleExactAlarms') ?? true;
+    final overlays =
+        await _method.invokeMethod<bool>('canDrawOverlays') ?? true;
+    final fullScreen =
+        await _method.invokeMethod<bool>('canUseFullScreenIntent') ?? true;
     final battery =
         await _method.invokeMethod<bool>('isIgnoringBatteryOptimizations') ??
         false;
     return NativePermissionStatus(
       hasNotifications: notif,
       canScheduleExactAlarms: exact,
+      canDrawOverlays: overlays,
+      canUseFullScreenIntent: fullScreen,
       ignoringBatteryOptimizations: battery,
     );
+  }
+
+  Future<void> requestDrawOverlaysPermission() async {
+    await _method.invokeMethod('requestDrawOverlaysPermission');
+  }
+
+  Future<void> requestFullScreenIntentPermission() async {
+    await _method.invokeMethod('requestFullScreenIntentPermission');
   }
 
   Future<bool> requestNotificationPermission() async {

@@ -43,10 +43,11 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
       _phraseInitialized = true;
     }
 
-    final isDark = AppColors.isDark(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final dividerColor = AppColors.separator(context).withValues(alpha: 0.35);
 
     return SizedBox(
-      height: MediaQuery.of(context).size.height * 0.88,
+      height: MediaQuery.of(context).size.height * 0.84,
       child: AppleFrostedSheetContainer(
         child: SafeArea(
           top: false,
@@ -92,10 +93,11 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
               ),
               Expanded(
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
                   children: [
-                    const AppleSectionHeader(title: 'Appearance'),
+                    // Appearance
                     AppleCard(
+                      borderRadius: 24,
                       padding: const EdgeInsets.all(14),
                       child: Column(
                         children: [
@@ -126,35 +128,21 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                               },
                             ),
                           ),
-                          const SizedBox(height: 14),
+                          Divider(height: 22, color: dividerColor),
                           Row(
                             children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Glass Blur Effects',
-                                      style: TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppColors.textPrimary(context),
-                                      ),
-                                    ),
-                                    Text(
-                                      'Turn off for smoother frame rates on budget GPUs',
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        color:
-                                            AppColors.textSecondary(context),
-                                      ),
-                                    ),
-                                  ],
+                              Text(
+                                'Glass Blur',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w500,
+                                  color: AppColors.textPrimary(context),
                                 ),
                               ),
+                              const Spacer(),
                               CupertinoSwitch(
                                 value: settings.enableBlur,
-                                activeTrackColor: AppColors.appleGreen,
+                                activeTrackColor: AppColors.activeOrange,
                                 onChanged: (v) {
                                   ref
                                       .read(settingsProvider.notifier)
@@ -166,8 +154,10 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                         ],
                       ),
                     ),
-                    const AppleSectionHeader(title: 'Productivity & Defaults'),
+                    const SizedBox(height: 14),
+                    // Focus Goal & Default Phrase
                     AppleCard(
+                      borderRadius: 24,
                       padding: const EdgeInsets.all(14),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -175,10 +165,10 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                           Row(
                             children: [
                               Text(
-                                'Daily Focus Goal',
+                                'Focus Goal',
                                 style: TextStyle(
-                                  fontSize: 15.5,
-                                  fontWeight: FontWeight.w600,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w500,
                                   color: AppColors.textPrimary(context),
                                 ),
                               ),
@@ -186,7 +176,7 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                               Text(
                                 '${settings.dailyGoalMinutes} min',
                                 style: TextStyle(
-                                  fontSize: 15,
+                                  fontSize: 15.5,
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.primary(context),
                                 ),
@@ -212,22 +202,19 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                               },
                             ),
                           ),
-                          Divider(
-                            height: 18,
-                            color: AppColors.separator(context)
-                                .withValues(alpha: 0.35),
-                          ),
+                          Divider(height: 16, color: dividerColor),
                           Text(
-                            'Default Alarm Phrase (min 8 chars)',
+                            'Default Phrase',
                             style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w500,
                               color: AppColors.textPrimary(context),
                             ),
                           ),
                           const SizedBox(height: 8),
                           CupertinoTextField(
                             controller: _phraseController,
+                            placeholder: 'Min 8 characters',
                             padding: const EdgeInsets.symmetric(
                               horizontal: 12,
                               vertical: 11,
@@ -240,7 +227,7 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                             ),
                             style: TextStyle(
                               color: AppColors.textPrimary(context),
-                              fontSize: 15,
+                              fontSize: 15.5,
                             ),
                             onSubmitted: (val) {
                               if (val.trim().length >= 8) {
@@ -249,14 +236,13 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                                     .setDefaultPhrase(val);
                                 AppleToast.show(
                                   context,
-                                  message: 'Default phrase saved',
+                                  message: 'Phrase saved',
                                   type: AppleToastType.success,
                                 );
                               } else {
                                 AppleToast.show(
                                   context,
-                                  message: 'Phrase too short',
-                                  subtitle: 'Use at least 8 characters',
+                                  message: 'Min 8 characters',
                                   type: AppleToastType.warning,
                                 );
                               }
@@ -272,17 +258,18 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                         ],
                       ),
                     ),
-                    const AppleSectionHeader(title: 'Android OS Reliability'),
+                    const SizedBox(height: 14),
+                    // Permissions
                     AppleCard(
+                      borderRadius: 24,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,
-                        vertical: 10,
+                        vertical: 8,
                       ),
                       child: Column(
                         children: [
                           _PermissionRow(
                             title: 'Notifications',
-                            subtitle: 'Required to wake screen over lock screen',
                             granted: settings.permissions.hasNotifications,
                             actionLabel: 'Allow',
                             onTap: () async {
@@ -297,14 +284,9 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                                   .refreshPermissions();
                             },
                           ),
-                          Divider(
-                            height: 14,
-                            color: AppColors.separator(context)
-                                .withValues(alpha: 0.35),
-                          ),
+                          Divider(height: 12, color: dividerColor),
                           _PermissionRow(
                             title: 'Exact Alarms',
-                            subtitle: 'Fires at the exact minute even in Doze',
                             granted: settings.permissions.canScheduleExactAlarms,
                             actionLabel: 'Enable',
                             onTap: () async {
@@ -315,17 +297,39 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                                   .refreshPermissions();
                             },
                           ),
-                          Divider(
-                            height: 14,
-                            color: AppColors.separator(context)
-                                .withValues(alpha: 0.35),
-                          ),
+                          Divider(height: 12, color: dividerColor),
                           _PermissionRow(
-                            title: 'Battery Unrestricted',
-                            subtitle: 'Prevents OEM battery savers killing alarms',
+                            title: 'Display Over Apps',
+                            granted: settings.permissions.canDrawOverlays,
+                            actionLabel: 'Allow',
+                            onTap: () async {
+                              await NativeAlarmBridge.instance
+                                  .requestDrawOverlaysPermission();
+                              await ref
+                                  .read(settingsProvider.notifier)
+                                  .refreshPermissions();
+                            },
+                          ),
+                          Divider(height: 12, color: dividerColor),
+                          _PermissionRow(
+                            title: 'Full-Screen Alerts',
+                            granted:
+                                settings.permissions.canUseFullScreenIntent,
+                            actionLabel: 'Allow',
+                            onTap: () async {
+                              await NativeAlarmBridge.instance
+                                  .requestFullScreenIntentPermission();
+                              await ref
+                                  .read(settingsProvider.notifier)
+                                  .refreshPermissions();
+                            },
+                          ),
+                          Divider(height: 12, color: dividerColor),
+                          _PermissionRow(
+                            title: 'Unrestricted Battery',
                             granted: settings
                                 .permissions.ignoringBatteryOptimizations,
-                            actionLabel: 'Optimize',
+                            actionLabel: 'Allow',
                             onTap: () async {
                               await NativeAlarmBridge.instance
                                   .requestIgnoreBatteryOptimizations();
@@ -339,6 +343,7 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                     ),
                     const SizedBox(height: 14),
                     AppleCard(
+                      borderRadius: 20,
                       onTap: () {
                         Navigator.of(context).pop();
                         widget.onTestChallenge(
@@ -346,7 +351,7 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                             id: -999,
                             hour: TimeOfDay.now().hour,
                             minute: TimeOfDay.now().minute,
-                            label: 'Challenge Preview',
+                            label: 'Alarm',
                             phrase: settings.defaultPhrase,
                             toneId: 'chimes',
                             vibrate: false,
@@ -360,7 +365,7 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                       padding: const EdgeInsets.symmetric(vertical: 15),
                       child: Center(
                         child: Text(
-                          'Preview Anti-Snooze Typing Challenge',
+                          'Test Challenge',
                           style: TextStyle(
                             color: AppColors.primary(context),
                             fontSize: 16,
@@ -377,33 +382,20 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                           borderRadius: BorderRadius.circular(10),
                           child: Image.asset(
                             'assets/images/app_logo.png',
-                            width: 32,
-                            height: 32,
+                            width: 28,
+                            height: 28,
                           ),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 8),
                         Text(
-                          'My Clock v1.0.3',
+                          'My Clock v1.1.0',
                           style: TextStyle(
-                            fontSize: 14,
+                            fontSize: 13.5,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.textPrimary(context),
+                            color: AppColors.textSecondary(context),
                           ),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 10),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: Text(
-                        'Note: On Android, manually force-stopping an app in system settings cancels scheduled alarms until you reopen it.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          height: 1.4,
-                          color: AppColors.textSecondary(context),
-                        ),
-                      ),
                     ),
                   ],
                 ),
@@ -418,14 +410,12 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
 
 class _PermissionRow extends StatelessWidget {
   final String title;
-  final String subtitle;
   final bool granted;
   final String actionLabel;
   final VoidCallback onTap;
 
   const _PermissionRow({
     required this.title,
-    required this.subtitle,
     required this.granted,
     required this.actionLabel,
     required this.onTap,
@@ -433,63 +423,46 @@ class _PermissionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(
-          granted
-              ? CupertinoIcons.checkmark_circle_fill
-              : CupertinoIcons.exclamationmark_circle_fill,
-          color: granted ? AppColors.appleGreen : AppColors.activeOrange,
-          size: 22,
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary(context),
-                ),
-              ),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: AppColors.textSecondary(context),
-                ),
-              ),
-            ],
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Icon(
+            granted
+                ? CupertinoIcons.checkmark_circle_fill
+                : CupertinoIcons.exclamationmark_circle_fill,
+            color: granted ? AppColors.appleGreen : AppColors.activeOrange,
+            size: 20,
           ),
-        ),
-        if (!granted)
-          CupertinoButton(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            color: AppColors.primary(context).withValues(alpha: 0.14),
-            borderRadius: BorderRadius.circular(99),
-            onPressed: onTap,
+          const SizedBox(width: 12),
+          Expanded(
             child: Text(
-              actionLabel,
+              title,
               style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: AppColors.primary(context),
+                fontSize: 15.5,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textPrimary(context),
               ),
             ),
-          )
-        else
-          Text(
-            'Ready',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: AppColors.appleGreen,
-            ),
           ),
-      ],
+          if (!granted)
+            CupertinoButton(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+              minimumSize: Size.zero,
+              color: AppColors.primary(context).withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(99),
+              onPressed: onTap,
+              child: Text(
+                actionLabel,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.primary(context),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

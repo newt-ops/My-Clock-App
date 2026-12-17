@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15,12 +13,10 @@ import 'alarm_provider.dart';
 
 class AlarmsScreen extends ConsumerStatefulWidget {
   final VoidCallback onOpenSettings;
-  final void Function(RingingAlarmData alarm) onTestChallenge;
 
   const AlarmsScreen({
     super.key,
     required this.onOpenSettings,
-    required this.onTestChallenge,
   });
 
   @override
@@ -28,22 +24,6 @@ class AlarmsScreen extends ConsumerStatefulWidget {
 }
 
 class _AlarmsScreenState extends ConsumerState<AlarmsScreen> {
-  Timer? _countdownTicker;
-
-  @override
-  void initState() {
-    super.initState();
-    _countdownTicker = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted) setState(() {});
-    });
-  }
-
-  @override
-  void dispose() {
-    _countdownTicker?.cancel();
-    super.dispose();
-  }
-
   Future<void> _openEditor([AlarmModel? existing]) async {
     final defaultPhrase = ref.read(settingsProvider).value?.defaultPhrase ??
         'I am awake and ready';
@@ -63,11 +43,9 @@ class _AlarmsScreenState extends ConsumerState<AlarmsScreen> {
           if (mounted) {
             AppleToast.show(
               context,
-              message: existing == null
-                  ? 'Alarm set for ${alarm.formattedTime}'
-                  : 'Alarm updated (${alarm.formattedTime})',
-              subtitle: alarm.repeatSummary,
+              message: NativeAlarmBridge.instance.formatAlarmCountdown(alarm),
               type: AppleToastType.success,
+              position: AppleToastPosition.bottom,
             );
           }
         },
@@ -89,24 +67,9 @@ class _AlarmsScreenState extends ConsumerState<AlarmsScreen> {
     );
   }
 
-  (AlarmModel, String)? _findNextAlarm(List<AlarmModel> alarms) {
-    final bridge = NativeAlarmBridge.instance;
-    AlarmModel? bestAlarm;
-    DateTime? bestTime;
-    String bestText = '';
-
-    for (final alarm in alarms) {
-      if (!alarm.isEnabled) continue;
-      final next = bridge.computeNextOccurrence(alarm);
-      if (next == null) continue;
-      if (bestTime == null || next.isBefore(bestTime)) {
-        bestTime = next;
-        bestAlarm = alarm;
-        bestText = bridge.formatTimeUntil(next);
-      }
-    }
-    if (bestAlarm == null) return null;
-    return (bestAlarm, bestText);
+  Future<void> _toggleThemeQuick(bool isCurrentlyDark) async {
+    final nextMode = isCurrentlyDark ? ThemeMode.light : ThemeMode.dark;
+    await ref.read(settingsProvider.notifier).setThemeMode(nextMode);
   }
 
   @override
@@ -128,25 +91,47 @@ class _AlarmsScreenState extends ConsumerState<AlarmsScreen> {
         slivers: [
           AppleGlassHeader(
             title: 'Alarms',
-            subtitle: 'Anti-snooze wake-up alarms',
-            leading: GlassPillButton(
-              onTap: widget.onOpenSettings,
-              padding: const EdgeInsets.all(10),
-              child: Icon(
-                CupertinoIcons.gear_alt,
-                color: AppColors.primary(context),
-                size: 20,
-              ),
+            leading: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Semantics(
+                  label: 'Settings',
+                  button: true,
+                  child: GlassPillButton(
+                    onTap: widget.onOpenSettings,
+                    padding: const EdgeInsets.all(10),
+                    child: Icon(
+                      CupertinoIcons.gear_alt,
+                      color: AppColors.primary(context),
+                      size: 20,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Semantics(
+                  label: isDark ? 'Switch to light mode' : 'Switch to dark mode',
+                  button: true,
+                  child: GlassPillButton(
+                    onTap: () => _toggleThemeQuick(isDark),
+                    padding: const EdgeInsets.all(10),
+                    child: Icon(
+                      isDark
+                          ? CupertinoIcons.moon_fill
+                          : CupertinoIcons.sun_max_fill,
+                      color: newBtnAccent,
+                      size: 20,
+                    ),
+                  ),
+                ),
+              ],
             ),
             trailing: GlassPillButton(
               onTap: () => _openEditor(),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               tintColor: isDark
-                  ? AppColors.activeOrange.withValues(alpha: 0.22)
+                  ? AppColors.activeOrange.withValues(alpha: 0.14)
                   : AppColors.lightAmberSurface,
-              borderColor: isDark
-                  ? AppColors.activeOrange.withValues(alpha: 0.36)
-                  : AppColors.activeOrange.withValues(alpha: 0.32),
+              borderColor: AppColors.activeOrange.withValues(alpha: 0.35),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -183,7 +168,6 @@ class _AlarmsScreenState extends ConsumerState<AlarmsScreen> {
                 ),
               ),
               data: (alarms) {
-                final nextInfo = _findNextAlarm(alarms);
                 return SliverList(
                   delegate: SliverChildListDelegate([
                     if (perms != null && !perms.allCriticalGranted)
@@ -199,9 +183,15 @@ class _AlarmsScreenState extends ConsumerState<AlarmsScreen> {
                                 await NativeAlarmBridge.instance
                                     .openNotificationSettings();
                               }
-                            } else {
+                            } else if (!perms.canScheduleExactAlarms) {
                               await NativeAlarmBridge.instance
                                   .requestExactAlarmsPermission();
+                            } else if (!perms.canDrawOverlays) {
+                              await NativeAlarmBridge.instance
+                                  .requestDrawOverlaysPermission();
+                            } else {
+                              await NativeAlarmBridge.instance
+                                  .requestFullScreenIntentPermission();
                             }
                             await ref
                                 .read(settingsProvider.notifier)
@@ -210,80 +200,11 @@ class _AlarmsScreenState extends ConsumerState<AlarmsScreen> {
                           onOpenSettings: widget.onOpenSettings,
                         ),
                       ),
-                    if (nextInfo != null) ...[
-                      StaggeredEntrance(
-                        index: 1,
-                        child: GlassCard(
-                          enableBlur: false,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 14,
-                          ),
-                          margin: const EdgeInsets.only(bottom: 14),
-                          tintColor: isDark
-                              ? AppColors.activeOrange.withValues(alpha: 0.16)
-                              : AppColors.lightAmberSurface,
-                          borderColor: isDark
-                              ? AppColors.activeOrange.withValues(alpha: 0.40)
-                              : AppColors.activeOrange.withValues(alpha: 0.35),
-                          child: Row(
-                            children: [
-                              Icon(
-                                CupertinoIcons.bell_fill,
-                                color: newBtnAccent,
-                                size: 20,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Next alarm ${nextInfo.$2}',
-                                      style: TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.textPrimary(context),
-                                      ),
-                                    ),
-                                    Text(
-                                      '${nextInfo.$1.formattedTime} • ${nextInfo.$1.label}',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: AppColors.textSecondary(context),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
                     if (alarms.isEmpty)
                       StaggeredEntrance(
                         index: 1,
                         child: _EmptyAlarmsView(
                           onAdd: () => _openEditor(),
-                          onTestChallenge: () {
-                            widget.onTestChallenge(
-                              RingingAlarmData(
-                                id: -999,
-                                hour: TimeOfDay.now().hour,
-                                minute: TimeOfDay.now().minute,
-                                label: 'Challenge Preview',
-                                phrase: settingsAsync.value?.defaultPhrase ??
-                                    'I am awake and ready',
-                                toneId: 'chimes',
-                                vibrate: false,
-                                fadeIn: false,
-                                isOneShot: true,
-                                scheduledAtMs:
-                                    DateTime.now().millisecondsSinceEpoch,
-                              ),
-                            );
-                          },
                         ),
                       )
                     else
@@ -300,14 +221,14 @@ class _AlarmsScreenState extends ConsumerState<AlarmsScreen> {
                                 context,
                                 title: 'Delete Alarm?',
                                 message:
-                                    'Remove the ${alarm.formattedTime} (${alarm.label}) alarm?',
+                                    'Remove ${alarm.formattedTimeWithPeriod} (${alarm.label})?',
                               ),
                               background: Container(
                                 alignment: Alignment.centerRight,
                                 padding: const EdgeInsets.only(right: 22),
                                 decoration: BoxDecoration(
                                   color: AppColors.appleRed,
-                                  borderRadius: BorderRadius.circular(22),
+                                  borderRadius: BorderRadius.circular(28),
                                 ),
                                 child: const Icon(
                                   CupertinoIcons.delete_solid,
@@ -329,12 +250,21 @@ class _AlarmsScreenState extends ConsumerState<AlarmsScreen> {
                               child: _AlarmRowCard(
                                 alarm: alarm,
                                 onTap: () => _openEditor(alarm),
-                                onToggle: (val) {
+                                onToggle: (val) async {
                                   HapticFeedback.lightImpact();
                                   if (alarm.id != null) {
-                                    ref
+                                    await ref
                                         .read(alarmsProvider.notifier)
                                         .toggleAlarm(alarm.id!, val);
+                                    if (val && context.mounted) {
+                                      AppleToast.show(
+                                        context,
+                                        message: NativeAlarmBridge.instance
+                                            .formatAlarmCountdown(alarm),
+                                        type: AppleToastType.success,
+                                        position: AppleToastPosition.bottom,
+                                      );
+                                    }
                                   }
                                 },
                               ),
@@ -367,83 +297,79 @@ class _AlarmRowCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final active = alarm.isEnabled;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final textPrimary = AppColors.textPrimary(context);
     final textSecondary = AppColors.textSecondary(context);
 
-    return GlassCard(
-      enableBlur: false,
-      onTap: onTap,
-      padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  alarm.formattedTime,
-                  style: TextStyle(
-                    fontSize: 40,
-                    fontWeight: FontWeight.w300,
-                    letterSpacing: -1.5,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                    color: active ? textPrimary : textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${alarm.label} • ${alarm.repeatSummary}',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: active
-                        ? textPrimary.withValues(alpha: 0.85)
-                        : textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary(context).withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+    return AnimatedOpacity(
+      duration: const Duration(milliseconds: 220),
+      opacity: active ? 1.0 : 0.65,
+      child: GlassCard(
+        enableBlur: false,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(28),
+        borderColor: active
+            ? AppColors.activeOrange.withValues(alpha: 0.36)
+            : (isDark
+                ? Colors.white.withValues(alpha: 0.08)
+                : Colors.black.withValues(alpha: 0.06)),
+        padding: const EdgeInsets.fromLTRB(20, 16, 16, 16),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
                     children: [
-                      Icon(
-                        CupertinoIcons.keyboard,
-                        size: 12,
-                        color: AppColors.primary(context),
+                      Text(
+                        alarm.formattedTime,
+                        style: TextStyle(
+                          fontSize: 44,
+                          height: 1.0,
+                          fontWeight: FontWeight.w300,
+                          letterSpacing: -1.5,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          color: active ? textPrimary : textSecondary,
+                        ),
                       ),
                       const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          '"${alarm.phrase}"',
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.primary(context),
-                          ),
+                      Text(
+                        alarm.period,
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w500,
+                          color: active
+                              ? textPrimary.withValues(alpha: 0.78)
+                              : textSecondary,
                         ),
                       ),
                     ],
                   ),
-                ),
-              ],
+                  const SizedBox(height: 6),
+                  Text(
+                    '${alarm.label} • ${alarm.repeatSummary}',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      color: active
+                          ? textPrimary.withValues(alpha: 0.85)
+                          : textSecondary,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(width: 12),
-          CupertinoSwitch(
-            value: active,
-            activeTrackColor: AppColors.appleGreen,
-            onChanged: onToggle,
-          ),
-        ],
+            const SizedBox(width: 12),
+            CupertinoSwitch(
+              value: active,
+              activeTrackColor: AppColors.activeOrange,
+              onChanged: onToggle,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -476,38 +402,29 @@ class _PermissionAlertCard extends StatelessWidget {
           const Icon(
             CupertinoIcons.exclamationmark_triangle_fill,
             color: AppColors.appleRed,
-            size: 22,
+            size: 20,
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Alarm Permissions Needed',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary(context),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  !perms.hasNotifications
-                      ? 'Allow notifications so alarms can ring over your lock screen.'
-                      : 'Allow exact alarms in Android Settings for on-time wake-ups.',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppColors.textSecondary(context),
-                  ),
-                ),
-              ],
+            child: Text(
+              !perms.hasNotifications
+                  ? 'Notifications required'
+                  : (!perms.canScheduleExactAlarms
+                      ? 'Exact alarms required'
+                      : (!perms.canDrawOverlays
+                          ? 'Display over apps required'
+                          : 'Full-screen alerts required')),
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary(context),
+              ),
             ),
           ),
           const SizedBox(width: 8),
           GlassPillButton(
             onTap: onGrantTap,
-            tintColor: AppColors.appleRed.withValues(alpha: 0.25),
+            tintColor: AppColors.appleRed.withValues(alpha: 0.22),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: const Text(
               'Allow',
@@ -526,11 +443,9 @@ class _PermissionAlertCard extends StatelessWidget {
 
 class _EmptyAlarmsView extends StatelessWidget {
   final VoidCallback onAdd;
-  final VoidCallback onTestChallenge;
 
   const _EmptyAlarmsView({
     required this.onAdd,
-    required this.onTestChallenge,
   });
 
   @override
@@ -546,71 +461,46 @@ class _EmptyAlarmsView extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 64,
-              height: 64,
+              width: 58,
+              height: 58,
               decoration: BoxDecoration(
                 color: isDark
-                    ? AppColors.activeOrange.withValues(alpha: 0.18)
+                    ? AppColors.activeOrange.withValues(alpha: 0.16)
                     : AppColors.lightAmberSurface,
                 shape: BoxShape.circle,
               ),
               child: Icon(
                 CupertinoIcons.alarm,
                 color: isDark ? AppColors.activeOrange : AppColors.lightAmberIcon,
-                size: 30,
+                size: 28,
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             Text(
-              'Wake Up Without Snooze',
+              'No Alarms',
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontSize: 18,
+                fontSize: 17,
                 fontWeight: FontWeight.w600,
                 letterSpacing: -0.3,
                 color: AppColors.textPrimary(context),
               ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Set an alarm with a custom wake-up phrase. When it rings, you must type the fading phrase to stop it.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 15,
-                height: 1.42,
-                fontWeight: FontWeight.w400,
-                color: AppColors.textSecondary(context),
-              ),
-            ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 20),
             SizedBox(
               width: double.infinity,
               child: CupertinoButton(
                 color: AppColors.activeOrange,
                 borderRadius: BorderRadius.circular(16),
-                padding: const EdgeInsets.symmetric(vertical: 15),
+                padding: const EdgeInsets.symmetric(vertical: 14),
                 onPressed: onAdd,
                 child: const Text(
-                  'Create First Alarm',
+                  'Add Alarm',
                   style: TextStyle(
                     color: Color(0xFF111113),
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
                   ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            CupertinoButton(
-              minimumSize: Size.zero,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              onPressed: onTestChallenge,
-              child: Text(
-                'Preview Typing Challenge',
-                style: TextStyle(
-                  color: AppColors.primary(context),
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),

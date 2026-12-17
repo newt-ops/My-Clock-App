@@ -2,11 +2,13 @@ import 'dart:math' as math;
 
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../shared/widgets/apple_ui.dart';
+import '../settings/settings_provider.dart';
 import '../timer/circular_timer_painter.dart';
 import 'analytics_provider.dart';
 
@@ -25,6 +27,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
   @override
   Widget build(BuildContext context) {
     final analyticsAsync = ref.watch(analyticsProvider);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final bottomPad = MediaQuery.paddingOf(context).bottom + 104;
 
     return AppleAmbientBackground(
@@ -37,12 +40,28 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
           AppleGlassHeader(
             title: 'Analytics',
             subtitle: 'Focus habits & wake consistency',
-            trailing: GlassPillButton(
+            leading: GlassPillButton(
               onTap: widget.onOpenSettings,
               padding: const EdgeInsets.all(10),
               child: Icon(
                 CupertinoIcons.gear_alt,
                 color: AppColors.primary(context),
+                size: 20,
+              ),
+            ),
+            trailing: GlassPillButton(
+              onTap: () {
+                ref.read(settingsProvider.notifier).setThemeMode(
+                      isDark ? ThemeMode.light : ThemeMode.dark,
+                    );
+              },
+              padding: const EdgeInsets.all(10),
+              child: Icon(
+                isDark
+                    ? CupertinoIcons.moon_fill
+                    : CupertinoIcons.sun_max_fill,
+                color:
+                    isDark ? AppColors.activeOrange : AppColors.lightAmberIcon,
                 size: 20,
               ),
             ),
@@ -347,7 +366,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                                             ),
                                           ),
                                           Text(
-                                            '${DateFormat('MMM d, HH:mm').format(dt)} • ${log.attempts} ${log.attempts == 1 ? 'try' : 'tries'}',
+                                            '${DateFormat('MMM d, h:mm a').format(dt)} • ${log.attempts} ${log.attempts == 1 ? 'try' : 'tries'}',
                                             style: TextStyle(
                                               fontSize: 12.5,
                                               color: AppColors.textSecondary(
@@ -411,7 +430,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                                             ),
                                           ),
                                           Text(
-                                            '${session.category} • ${DateFormat('MMM d, HH:mm').format(dt)}${session.completed ? '' : ' • Partial'}',
+                                            '${session.category} • ${DateFormat('MMM d, h:mm a').format(dt)}${session.completed ? '' : ' • Partial'}',
                                             style: TextStyle(
                                               fontSize: 12.5,
                                               color: AppColors.textSecondary(

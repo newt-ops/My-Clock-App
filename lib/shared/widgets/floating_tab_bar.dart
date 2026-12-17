@@ -59,9 +59,9 @@ class _FloatingTabBarState extends State<FloatingTabBar>
     _scrubbingNotifier = ValueNotifier(false);
     _indicatorController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 300),
+      duration: const Duration(milliseconds: 360),
     )..addListener(() {
-        final t = Curves.easeOutCubic.transform(_indicatorController.value);
+        final t = Curves.easeOutBack.transform(_indicatorController.value);
         _indicatorRect.value = Rect.lerp(_animFrom, _animTo, t)!;
       });
   }
@@ -257,14 +257,23 @@ class _FloatingTabBarState extends State<FloatingTabBar>
                       decoration: BoxDecoration(
                         color: isDark
                             ? Colors.white.withValues(alpha: 0.18)
-                            : Colors.black.withValues(alpha: 0.075),
+                            : Colors.white.withValues(alpha: 0.94),
                         borderRadius: BorderRadius.circular(barRadius),
                         border: Border.all(
                           color: isDark
                               ? Colors.white.withValues(alpha: 0.12)
-                              : Colors.black.withValues(alpha: 0.05),
+                              : Colors.black.withValues(alpha: 0.06),
                           width: 0.8,
                         ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(
+                              alpha: isDark ? 0.10 : 0.08,
+                            ),
+                            blurRadius: 10,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -299,20 +308,20 @@ class _FloatingTabBarState extends State<FloatingTabBar>
                 borderRadius: BorderRadius.circular(barRadius),
                 color: useBlur
                     ? (isDark
-                        ? const Color(0xFF161618).withValues(alpha: 0.76)
-                        : Colors.white.withValues(alpha: 0.84))
+                        ? const Color(0xFF1C1C1E).withValues(alpha: 0.78)
+                        : Colors.white.withValues(alpha: 0.76))
                     : (isDark
                         ? const Color(0xFF1C1C1E).withValues(alpha: 0.94)
                         : Colors.white.withValues(alpha: 0.96)),
                 border: Border.all(
                   color: isDark
-                      ? Colors.white.withValues(alpha: 0.14)
-                      : Colors.black.withValues(alpha: 0.09),
+                      ? Colors.white.withValues(alpha: 0.12)
+                      : Colors.black.withValues(alpha: 0.08),
                   width: 1,
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.36 : 0.11),
+                    color: Colors.black.withValues(alpha: isDark ? 0.34 : 0.10),
                     blurRadius: 24,
                     offset: const Offset(0, 8),
                   ),

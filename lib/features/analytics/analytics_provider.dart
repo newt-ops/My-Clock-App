@@ -177,8 +177,9 @@ final analyticsProvider = FutureProvider<AnalyticsSnapshot>((ref) async {
         alarmLogs.length;
     final h = (avgMinutesSinceMidnight ~/ 60) % 24;
     final m = avgMinutesSinceMidnight % 60;
-    avgWakeStr =
-        '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
+    final h12 = (h % 12) == 0 ? 12 : (h % 12);
+    final period = h < 12 ? 'AM' : 'PM';
+    avgWakeStr = '$h12:${m.toString().padLeft(2, '0')} $period';
   }
 
   return AnalyticsSnapshot(

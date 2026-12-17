@@ -16,8 +16,24 @@ class DatabaseService {
     if (_db != null) return _db!;
     final dbPath = await getDatabasesPath();
     final fullPath = p.join(dbPath, 'my_clock.db');
-    _db = await openDatabase(fullPath, version: 1, onCreate: _onCreate);
+    _db = await openDatabase(
+      fullPath,
+      version: 2,
+      onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
+    );
     return _db!;
+  }
+
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      final countResult =
+          await db.rawQuery('SELECT COUNT(*) AS cnt FROM alarms');
+      final count = (countResult.first['cnt'] as int?) ?? 0;
+      if (count == 0) {
+        await _seedDefaultAlarm(db);
+      }
+    }
   }
 
   Future<void> _onCreate(Database db, int version) async {
@@ -85,7 +101,26 @@ class DatabaseService {
     await _seedDefaults(db);
   }
 
+  Future<void> _seedDefaultAlarm(Database db) async {
+    await db.insert(
+      'alarms',
+      AlarmModel(
+        hour: 3,
+        minute: 0,
+        label: 'Early Rise',
+        phrase: 'I am awake and ready',
+        isEnabled: true,
+        repeatDays: const [],
+        toneId: 'radar',
+        vibrate: true,
+        fadeIn: true,
+        createdAtMs: DateTime.now().millisecondsSinceEpoch,
+      ).toDbMap(),
+    );
+  }
+
   Future<void> _seedDefaults(Database db) async {
+    await _seedDefaultAlarm(db);
     final seedPresets = [
       const TimerPresetModel(
         label: 'Deep Study',

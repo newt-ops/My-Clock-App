@@ -145,15 +145,37 @@ class _PresetEditorSheetState extends State<PresetEditorSheet> {
                   padding: const EdgeInsets.fromLTRB(16, 6, 16, 28),
                   children: [
                     AppleCard(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      borderRadius: 26,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 8,
+                      ),
                       child: SizedBox(
-                        height: 172,
-                        child: CupertinoTimerPicker(
-                          mode: CupertinoTimerPickerMode.hms,
-                          initialTimerDuration: _duration,
-                          onTimerDurationChanged: (d) {
-                            setState(() => _duration = d);
-                          },
+                        height: 204,
+                        child: CupertinoTheme(
+                          data: CupertinoTheme.of(context).copyWith(
+                            textTheme: CupertinoTheme.of(context)
+                                .textTheme
+                                .copyWith(
+                                  dateTimePickerTextStyle: TextStyle(
+                                    fontSize: 25,
+                                    fontWeight: FontWeight.w600,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                    color: AppColors.textPrimary(context),
+                                  ),
+                                ),
+                          ),
+                          child: CupertinoTimerPicker(
+                            mode: CupertinoTimerPickerMode.hms,
+                            itemExtent: 42,
+                            initialTimerDuration: _duration,
+                            onTimerDurationChanged: (d) {
+                              HapticFeedback.selectionClick();
+                              setState(() => _duration = d);
+                            },
+                          ),
                         ),
                       ),
                     ),

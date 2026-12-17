@@ -19,6 +19,8 @@ class AppSettingsState {
     this.permissions = const NativePermissionStatus(
       hasNotifications: true,
       canScheduleExactAlarms: true,
+      canDrawOverlays: true,
+      canUseFullScreenIntent: true,
       ignoringBatteryOptimizations: false,
     ),
   });

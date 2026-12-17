@@ -3,40 +3,18 @@ import 'dart:convert';
 class AlarmToneOption {
   final String id;
   final String label;
-  final String subtitle;
 
   const AlarmToneOption({
     required this.id,
     required this.label,
-    required this.subtitle,
   });
 
   static const List<AlarmToneOption> all = [
-    AlarmToneOption(
-      id: 'radar',
-      label: 'Radar',
-      subtitle: 'Crisp classic wake pulse',
-    ),
-    AlarmToneOption(
-      id: 'chimes',
-      label: 'Chimes',
-      subtitle: 'Warm harmonic bells',
-    ),
-    AlarmToneOption(
-      id: 'sunrise',
-      label: 'Sunrise',
-      subtitle: 'Gentle ascending chord',
-    ),
-    AlarmToneOption(
-      id: 'beacon',
-      label: 'Beacon',
-      subtitle: 'Clear bright double-chime',
-    ),
-    AlarmToneOption(
-      id: 'system',
-      label: 'Device Default',
-      subtitle: 'Your Android alarm ringtone',
-    ),
+    AlarmToneOption(id: 'radar', label: 'Radar'),
+    AlarmToneOption(id: 'chimes', label: 'Chimes'),
+    AlarmToneOption(id: 'sunrise', label: 'Sunrise'),
+    AlarmToneOption(id: 'beacon', label: 'Beacon'),
+    AlarmToneOption(id: 'system', label: 'Default'),
   ];
 
   static String labelFor(String id) {
@@ -152,11 +130,19 @@ class AlarmModel {
         'fadeIn': fadeIn,
       };
 
-  String get formattedTime {
-    final h = hour.toString().padLeft(2, '0');
-    final m = minute.toString().padLeft(2, '0');
-    return '$h:$m';
+  int get hour12 {
+    final h = hour % 12;
+    return h == 0 ? 12 : h;
   }
+
+  String get period => hour < 12 ? 'AM' : 'PM';
+
+  String get formattedTime {
+    final m = minute.toString().padLeft(2, '0');
+    return '$hour12:$m';
+  }
+
+  String get formattedTimeWithPeriod => '$formattedTime $period';
 
   String get repeatSummary {
     if (repeatDays.isEmpty) return 'Once';

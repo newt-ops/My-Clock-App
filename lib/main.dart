@@ -20,14 +20,23 @@ import 'shared/widgets/apple_ui.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await NativeAlarmBridge.instance.initTimezone();
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
   ]);
-  runApp(const ProviderScope(child: MyClockApp()));
+  final initialRingingAlarm =
+      await NativeAlarmBridge.instance.getActiveRingingAlarm();
+  runApp(
+    ProviderScope(
+      child: MyClockApp(initialRingingAlarm: initialRingingAlarm),
+    ),
+  );
 }
 
 class MyClockApp extends ConsumerWidget {
-  const MyClockApp({super.key});
+  final RingingAlarmData? initialRingingAlarm;
+
+  const MyClockApp({super.key, this.initialRingingAlarm});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -38,6 +47,7 @@ class MyClockApp extends ConsumerWidget {
     return MaterialApp(
       title: 'My Clock',
       debugShowCheckedModeBanner: false,
+      scrollBehavior: const _AppleScrollBehavior(),
       themeMode: themeMode,
       theme: AppTheme.materialTheme(Brightness.light),
       darkTheme: AppTheme.materialTheme(Brightness.dark),
@@ -48,30 +58,48 @@ class MyClockApp extends ConsumerWidget {
           ThemeMode.dark => Brightness.dark,
           ThemeMode.system => platformBrightness,
         };
+        final isDark = effectiveBrightness == Brightness.dark;
         final cupertino = AppTheme.cupertinoTheme(effectiveBrightness);
-        return GlassConfigScope(
-          enableBlur: enableBlur,
-          child: CupertinoTheme(
-            data: cupertino,
-            child: Material(
-              type: MaterialType.transparency,
-              child: DefaultTextStyle(
-                style: cupertino.textTheme.textStyle.copyWith(
-                  decoration: TextDecoration.none,
+
+        final overlayStyle = SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+          statusBarBrightness: effectiveBrightness,
+          systemNavigationBarColor: Colors.transparent,
+          systemNavigationBarDividerColor: Colors.transparent,
+          systemNavigationBarIconBrightness:
+              isDark ? Brightness.light : Brightness.dark,
+          systemNavigationBarContrastEnforced: false,
+        );
+
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: overlayStyle,
+          child: GlassConfigScope(
+            enableBlur: enableBlur,
+            child: CupertinoTheme(
+              data: cupertino,
+              child: Material(
+                type: MaterialType.transparency,
+                child: DefaultTextStyle(
+                  style: cupertino.textTheme.textStyle.copyWith(
+                    decoration: TextDecoration.none,
+                  ),
+                  child: child ?? const SizedBox.shrink(),
                 ),
-                child: child ?? const SizedBox.shrink(),
               ),
             ),
           ),
         );
       },
-      home: const HomeShell(),
+      home: HomeShell(initialRingingAlarm: initialRingingAlarm),
     );
   }
 }
 
 class HomeShell extends ConsumerStatefulWidget {
-  const HomeShell({super.key});
+  final RingingAlarmData? initialRingingAlarm;
+
+  const HomeShell({super.key, this.initialRingingAlarm});
 
   @override
   ConsumerState<HomeShell> createState() => _HomeShellState();
@@ -86,6 +114,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
   @override
   void initState() {
     super.initState();
+    _ringingAlarm = widget.initialRingingAlarm;
     WidgetsBinding.instance.addObserver(this);
     _setupNativeListeners();
     _checkActiveAlarmOnStart();
@@ -118,7 +147,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
 
   Future<void> _checkActiveAlarmOnStart() async {
     final active = await NativeAlarmBridge.instance.getActiveRingingAlarm();
-    if (active != null && mounted) {
+    if (active != null && mounted && _ringingAlarm?.id != active.id) {
       setState(() => _ringingAlarm = active);
     }
   }
@@ -200,14 +229,22 @@ class _HomeShellState extends ConsumerState<HomeShell>
           pages: [
             AlarmsScreen(
               onOpenSettings: _openSettings,
-              onTestChallenge: (alarm) => setState(() => _ringingAlarm = alarm),
             ),
             const TimerScreen(),
             AnalyticsScreen(onOpenSettings: _openSettings),
           ],
         ),
         AnimatedSwitcher(
-          duration: const Duration(milliseconds: 280),
+          duration: const Duration(milliseconds: 220),
+          switchInCurve: Curves.easeOutBack,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.96, end: 1.0).animate(animation),
+              child: child,
+            ),
+          ),
           child: _ringingAlarm != null
               ? AlarmRingingScreen(
                   key: ValueKey('ringing_${_ringingAlarm!.id}'),
@@ -221,4 +258,20 @@ class _HomeShellState extends ConsumerState<HomeShell>
       ],
     );
   }
+}
+
+class _AppleScrollBehavior extends ScrollBehavior {
+  const _AppleScrollBehavior();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) =>
+      const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) =>
+      child;
 }

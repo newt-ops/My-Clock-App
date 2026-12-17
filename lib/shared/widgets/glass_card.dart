@@ -29,8 +29,12 @@ class GlassConfigScope extends InheritedWidget {
       oldWidget.enableBlur != enableBlur;
 }
 
-/// Theme-aware iOS glass panel.
-/// Set [enableBlur] to false inside scrolling lists so scroll frames stay 60/120fps.
+/// iOS-inspired card:
+/// - When [enableBlur] is false (default for scrolling cards), renders a clean,
+///   flat OLED/iOS surface (#1C1C1E dark / #FFFFFF light) with a crisp 1px
+///   hairline border and zero blur/glow overhead.
+/// - When [enableBlur] is true (modals, dialogs, floating overlays), adds a
+///   frosted BackdropFilter wrapped in RepaintBoundary.
 class GlassCard extends StatelessWidget {
   final Widget child;
   final double blur;
@@ -49,7 +53,7 @@ class GlassCard extends StatelessWidget {
     this.blur = 18,
     this.enableBlur = true,
     this.tintOpacity = 0.88,
-    this.borderRadius = const BorderRadius.all(Radius.circular(22)),
+    this.borderRadius = const BorderRadius.all(Radius.circular(26)),
     this.padding = const EdgeInsets.all(16),
     this.margin,
     this.onTap,
@@ -64,62 +68,24 @@ class GlassCard extends StatelessWidget {
         enableBlur && blur > 0 && GlassConfigScope.blurEnabled(context);
 
     final effectiveTint = tintColor ??
-        (isDark
-            ? const Color(0xFF1C1C1E).withValues(alpha: useBlur ? 0.72 : 0.90)
-            : Colors.white.withValues(alpha: useBlur ? tintOpacity : 0.96));
-
-    final sheenTop = isDark
-        ? Colors.white.withValues(alpha: 0.08)
-        : Colors.white.withValues(alpha: 0.55);
-    final sheenBottom = isDark
-        ? Colors.white.withValues(alpha: 0.01)
-        : Colors.white.withValues(alpha: 0.12);
+        (useBlur
+            ? (isDark
+                ? const Color(0xFF1C1C1E).withValues(alpha: 0.78)
+                : Colors.white.withValues(alpha: tintOpacity))
+            : (isDark ? AppColors.darkCard : AppColors.lightCard));
 
     final effectiveBorder = borderColor ??
         (isDark
-            ? Colors.white.withValues(alpha: 0.12)
+            ? Colors.white.withValues(alpha: 0.08)
             : Colors.black.withValues(alpha: 0.06));
 
     Widget panel = DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: borderRadius,
         color: effectiveTint,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [sheenTop, sheenBottom],
-        ),
         border: Border.all(color: effectiveBorder, width: 1),
       ),
-      child: Stack(
-        children: [
-          Padding(padding: padding, child: child),
-          if (isDark)
-            Positioned(
-              left: 0,
-              right: 0,
-              top: 0,
-              height: 14,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.vertical(
-                      top: borderRadius.topLeft,
-                    ),
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.white.withValues(alpha: 0.08),
-                        Colors.transparent,
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
+      child: Padding(padding: padding, child: child),
     );
 
     if (useBlur) {
@@ -136,22 +102,25 @@ class GlassCard extends StatelessWidget {
 
     Widget content = Container(
       margin: margin,
-      decoration: BoxDecoration(
-        borderRadius: borderRadius,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.28 : 0.06),
-            blurRadius: isDark ? 20 : 18,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
+      decoration: useBlur
+          ? BoxDecoration(
+              borderRadius: borderRadius,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.30 : 0.08),
+                  blurRadius: 24,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+            )
+          : null,
       child: panel,
     );
 
     if (onTap != null) {
       content = SpringTapScale(
         onTap: onTap,
+        pressedScale: 0.98,
         enableHaptic: true,
         child: content,
       );
@@ -175,7 +144,7 @@ class GlassPillButton extends StatelessWidget {
     this.padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
     this.tintColor,
     this.borderColor,
-    this.blur = 14,
+    this.blur = 18,
   });
 
   @override
@@ -185,11 +154,11 @@ class GlassPillButton extends StatelessWidget {
 
     final fill = tintColor ??
         (isDark
-            ? Colors.white.withValues(alpha: useBlur ? 0.12 : 0.16)
-            : Colors.white.withValues(alpha: useBlur ? 0.82 : 0.96));
+            ? const Color(0xFF1C1C1E).withValues(alpha: useBlur ? 0.78 : 0.94)
+            : Colors.white.withValues(alpha: useBlur ? 0.76 : 0.96));
     final stroke = borderColor ??
         (isDark
-            ? Colors.white.withValues(alpha: 0.18)
+            ? Colors.white.withValues(alpha: 0.12)
             : Colors.black.withValues(alpha: 0.08));
 
     final inner = DecoratedBox(
@@ -197,15 +166,13 @@ class GlassPillButton extends StatelessWidget {
         color: fill,
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: stroke, width: 1),
-        boxShadow: isDark
-            ? null
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.06),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Padding(padding: padding, child: child),
     );
@@ -225,16 +192,14 @@ class GlassPillButton extends StatelessWidget {
     if (onTap == null) return pill;
     return SpringTapScale(
       onTap: onTap,
-      pressedScale: 0.94,
+      pressedScale: 0.93,
       enableHaptic: true,
       child: pill,
     );
   }
 }
 
-/// Clean theme-aware ambient background:
-/// - Dark Mode: pure OLED dark base with a soft centered warm glow (no vertical edge bands).
-/// - Light Mode: crisp iOS grouped light surface (#F2F2F7) with a very soft top luminance (no dark/muddy blobs).
+/// Clean flat iOS background (#000000 dark / #F2F2F7 light) — zero radial bands.
 class AppleAmbientBackground extends StatelessWidget {
   final Widget child;
   final Color? accent;
@@ -247,47 +212,8 @@ class AppleAmbientBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final baseBg = AppColors.background(context);
-    final highlight = accent ?? AppColors.activeOrange;
-
-    if (!isDark) {
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          color: baseBg,
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              const Color(0xFFF7F7FA),
-              baseBg,
-              baseBg,
-            ],
-            stops: const [0.0, 0.38, 1.0],
-          ),
-        ),
-        child: child,
-      );
-    }
-
-    // Dark Mode: blend opaque colors (no alpha-over-transparent banding) centered smoothly
-    final softTopGlow = Color.lerp(baseBg, highlight, 0.11)!;
-    final midTone = Color.lerp(baseBg, highlight, 0.04)!;
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: baseBg,
-        gradient: RadialGradient(
-          center: const Alignment(0.0, -0.55),
-          radius: 1.05,
-          colors: [
-            softTopGlow,
-            midTone,
-            baseBg,
-          ],
-          stops: const [0.0, 0.45, 1.0],
-        ),
-      ),
+    return ColoredBox(
+      color: AppColors.background(context),
       child: child,
     );
   }
@@ -300,7 +226,7 @@ class AppleFrostedSheetContainer extends StatelessWidget {
   const AppleFrostedSheetContainer({
     super.key,
     required this.child,
-    this.borderRadius = 28,
+    this.borderRadius = 32,
   });
 
   @override
@@ -310,16 +236,16 @@ class AppleFrostedSheetContainer extends StatelessWidget {
 
     final inner = Container(
       decoration: BoxDecoration(
-        color: (isDark ? const Color(0xFF1C1C1E) : const Color(0xFFF2F2F7))
-            .withValues(alpha: useBlur ? 0.92 : 0.98),
+        color: (isDark ? const Color(0xFF1C1C1E) : Colors.white)
+            .withValues(alpha: useBlur ? 0.92 : 0.99),
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(borderRadius),
         ),
         border: Border(
           top: BorderSide(
             color: isDark
-                ? Colors.white.withValues(alpha: 0.16)
-                : Colors.black.withValues(alpha: 0.08),
+                ? Colors.white.withValues(alpha: 0.12)
+                : Colors.black.withValues(alpha: 0.06),
             width: 0.9,
           ),
         ),
